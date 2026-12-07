@@ -23,6 +23,7 @@ from apps.payments.services.dtos import (
 _CONFIRMED_STATES = (
     PlategaPaymentIntentStatusEnum.ACTIVE,
     PlategaPaymentIntentStatusEnum.LOCAL_EXPIRED,
+    PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED,
     PlategaPaymentIntentStatusEnum.RETRYABLE,
     PlategaPaymentIntentStatusEnum.PROCESSING,
     PlategaPaymentIntentStatusEnum.FULFILLED,

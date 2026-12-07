@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import asdict
+from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 from uuid import UUID, uuid4
 
+from django.conf import settings
 from django.db import OperationalError
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.test import APITestCase
@@ -23,6 +26,7 @@ from apps.payments.services.dtos import (
 )
 from apps.payments.tests.factories import PlategaPaymentIntentFactory
 from apps.vds.models import MTPRotoKey
+from apps.vds.tests.factories import MTPRotoKeyFactory
 
 
 _VIEW = "apps.payments.api.v1.views.platega_views"
@@ -30,6 +34,55 @@ _URL = "/api/v1/payments/platega/callback/"
 _MERCHANT_ID = "test-merchant"
 _SECRET = "test-secret"
 _TRANSACTION_ID = UUID("6765c89d-4800-4e07-b45d-d886e696e87c")
+
+
+@override_settings(PLATEGA_MERCHANT_ID=_MERCHANT_ID, PLATEGA_SECRET=_SECRET)
+class TestPlategaCallbackLateConfirmation(APITestCase):
+    @mock.patch("apps.payments.tasks.notify_platega_purchase_task.delay")
+    @mock.patch("apps.vds.services.issue_key_service.push_key_to_servers_task.delay")
+    def test_confirmed_after_cancellation_fulfills_once(
+        self, push_key: mock.Mock, notify: mock.Mock,
+    ) -> None:
+        intent = PlategaPaymentIntentFactory(
+            status=PlategaPaymentIntentStatusEnum.ACTIVE,
+            provider_transaction_id=_TRANSACTION_ID,
+        )
+        original_expiry = timezone.now() + timedelta(days=1)
+        key = MTPRotoKeyFactory(user=intent.initiator, expired_date=original_expiry)
+        body = {
+            "id": str(_TRANSACTION_ID),
+            "amount": 99,
+            "currency": "RUB",
+            "paymentMethod": 2,
+        }
+        headers = {"HTTP_X_MERCHANTID": _MERCHANT_ID, "HTTP_X_SECRET": _SECRET}
+
+        canceled = self.client.post(
+            _URL, {**body, "status": "CANCELED"}, format="json", **headers,
+        )
+        self.assertEqual(canceled.status_code, 200)
+        intent.refresh_from_db()
+        self.assertEqual(intent.status, PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED)
+        self.assertIsNone(intent.payment_id)
+
+        confirmed_body = {**body, "status": "CONFIRMED"}
+        with self.captureOnCommitCallbacks(execute=True):
+            confirmed = self.client.post(_URL, confirmed_body, format="json", **headers)
+        self.assertEqual(confirmed.status_code, 200)
+        intent.refresh_from_db()
+        self.assertEqual(intent.status, PlategaPaymentIntentStatusEnum.FULFILLED)
+        self.assertEqual(intent.payment.key_id, key.pk)
+        expected_expiry = original_expiry + timedelta(days=settings.SUBSCRIPTION_PERIOD_DAYS)
+        key.refresh_from_db()
+        self.assertEqual(key.expired_date, expected_expiry)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            repeated = self.client.post(_URL, confirmed_body, format="json", **headers)
+        self.assertEqual(repeated.status_code, 200)
+        key.refresh_from_db()
+        self.assertEqual(key.expired_date, expected_expiry)
+        self.assertEqual(Payment.objects.filter(user=intent.initiator).count(), 1)
+        notify.assert_called_once_with(intent.pk)
 
 
 @override_settings(PLATEGA_MERCHANT_ID=_MERCHANT_ID, PLATEGA_SECRET=_SECRET)

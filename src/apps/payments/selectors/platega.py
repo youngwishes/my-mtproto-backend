@@ -228,6 +228,7 @@ def claim_platega_intent_for_fulfillment(
         status__in=(
             PlategaPaymentIntentStatusEnum.ACTIVE,
             PlategaPaymentIntentStatusEnum.LOCAL_EXPIRED,
+            PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED,
             PlategaPaymentIntentStatusEnum.RETRYABLE,
         ),
     ).update(
