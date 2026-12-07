@@ -509,6 +509,8 @@ boolean, `null`, container, `NaN` и бесконечность недопуст
 Authenticated malformed JSON, missing/unrecognized extra/malformed fields, unknown
 transaction, mismatch, unsupported status, normal/repeated `CANCELED` и
 duplicate fulfillment возвращают пустой `200` без небезопасной выдачи.
+`CONFIRMED`, прошедший аутентификацию и проверку полей, допускается и для intent
+в статусе `provider_canceled`.
 `CHARGEBACKED` относится только к unsupported safe acknowledgement и не
 запускает refund/revocation. Точный `CONFIRMED`, после успешной атомарной выдачи
 и резервирования notification enqueue, также возвращает пустой `200`.

@@ -236,6 +236,7 @@ class TestValidatePlategaCallbackService(TestCase):
         for status in (
             PlategaPaymentIntentStatusEnum.ACTIVE,
             PlategaPaymentIntentStatusEnum.LOCAL_EXPIRED,
+            PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED,
             PlategaPaymentIntentStatusEnum.RETRYABLE,
             PlategaPaymentIntentStatusEnum.PROCESSING,
             PlategaPaymentIntentStatusEnum.FULFILLED,
@@ -266,7 +267,7 @@ class TestValidatePlategaCallbackService(TestCase):
     def test_confirmed_in_ineligible_state_does_not_fulfill_or_warn(self) -> None:
         transaction_id = uuid4()
         intent = PlategaPaymentIntentFactory(
-            status=PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED,
+            status=PlategaPaymentIntentStatusEnum.CREATE_FAILED,
             provider_transaction_id=transaction_id,
         )
 
@@ -278,5 +279,5 @@ class TestValidatePlategaCallbackService(TestCase):
         self.assertIsNone(result.warning)
         self.assertEqual(
             intent.status,
-            PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED,
+            PlategaPaymentIntentStatusEnum.CREATE_FAILED,
         )

@@ -228,6 +228,7 @@ def claim_platega_intent_for_fulfillment(
         status__in=(
             PlategaPaymentIntentStatusEnum.ACTIVE,
             PlategaPaymentIntentStatusEnum.LOCAL_EXPIRED,
+            PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED,
             PlategaPaymentIntentStatusEnum.RETRYABLE,
         ),
     ).update(
@@ -260,6 +261,7 @@ def mark_platega_intent_retryable(*, intent_id: int, error_code: str) -> int:
         status__in=(
             PlategaPaymentIntentStatusEnum.ACTIVE,
             PlategaPaymentIntentStatusEnum.LOCAL_EXPIRED,
+            PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED,
             PlategaPaymentIntentStatusEnum.PROCESSING,
             PlategaPaymentIntentStatusEnum.RETRYABLE,
         ),

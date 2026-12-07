@@ -338,33 +338,38 @@ class TestApplyPlategaPaymentService(ApplyPlategaPaymentServiceMixin, TestCase):
         push_key.assert_not_called()
 
     def test_database_failure_is_normalized_and_marks_intent_retryable(self) -> None:
-        storage_error = "sensitive identity storage detail"
-        transaction_id = uuid4()
-        intent = PlategaPaymentIntentFactory(
-            status=PlategaPaymentIntentStatusEnum.ACTIVE,
-            provider_transaction_id=transaction_id,
-        )
-
-        with mock.patch(
-            "apps.payments.services.apply_platega_payment.get_payment_by_identity",
-            side_effect=OperationalError(storage_error),
-        ), self.assertRaises(PlategaPaymentRetryable) as raised:
-            self.service(
-                payment=self.validated(
-                    intent_id=intent.pk,
-                    transaction_id=transaction_id,
+        for initial_status in (
+            PlategaPaymentIntentStatusEnum.ACTIVE,
+            PlategaPaymentIntentStatusEnum.PROVIDER_CANCELED,
+        ):
+            with self.subTest(initial_status=initial_status):
+                storage_error = "sensitive identity storage detail"
+                transaction_id = uuid4()
+                intent = PlategaPaymentIntentFactory(
+                    status=initial_status,
+                    provider_transaction_id=transaction_id,
                 )
-            )
 
-        intent.refresh_from_db()
-        self.assert_safe_retryable(
-            error=raised.exception,
-            raw_text=storage_error,
-        )
-        self.assertEqual(intent.status, PlategaPaymentIntentStatusEnum.RETRYABLE)
-        self.assertEqual(intent.last_error_code, "fulfillment_retryable")
-        self.assertFalse(Payment.objects.exists())
-        self.enqueue_notification.assert_not_called()
+                with mock.patch(
+                    "apps.payments.services.apply_platega_payment.get_payment_by_identity",
+                    side_effect=OperationalError(storage_error),
+                ), self.assertRaises(PlategaPaymentRetryable) as raised:
+                    self.service(
+                        payment=self.validated(
+                            intent_id=intent.pk,
+                            transaction_id=transaction_id,
+                        )
+                    )
+
+                intent.refresh_from_db()
+                self.assert_safe_retryable(
+                    error=raised.exception,
+                    raw_text=storage_error,
+                )
+                self.assertEqual(intent.status, PlategaPaymentIntentStatusEnum.RETRYABLE)
+                self.assertEqual(intent.last_error_code, "fulfillment_retryable")
+                self.assertFalse(Payment.objects.exists())
+                self.enqueue_notification.assert_not_called()
 
     @mock.patch("apps.core.decorators._log_service_error")
     def test_callback_fulfillment_errors_never_log_telegram_payload(
