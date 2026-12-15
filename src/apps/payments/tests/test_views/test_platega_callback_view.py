@@ -86,10 +86,10 @@ class TestPlategaCallbackLateConfirmation(APITestCase):
 
 
 @override_settings(PLATEGA_MERCHANT_ID=_MERCHANT_ID, PLATEGA_SECRET=_SECRET)
-class TestPlategaCallbackContactFields(APITestCase):
+class TestPlategaCallbackExtraFields(APITestCase):
     @mock.patch("apps.payments.tasks.notify_platega_purchase_task.delay")
     @mock.patch("apps.vds.services.issue_key_service.push_key_to_servers_task.delay")
-    def test_confirmed_callback_with_null_contact_fields_fulfills_once(
+    def test_confirmed_callback_with_sbp_qr_id_fulfills_once(
         self, push_key: mock.Mock, notify: mock.Mock,
     ) -> None:
         intent = PlategaPaymentIntentFactory(
@@ -105,6 +105,7 @@ class TestPlategaCallbackContactFields(APITestCase):
             "payload": str(intent.public_id),
             "person": None,
             "contactPhoneNumber": None,
+            "sbpQrId": None,
         }
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(
@@ -128,8 +129,9 @@ class TestPlategaCallbackContactFields(APITestCase):
         self.assertEqual(Payment.objects.filter(user=intent.initiator).count(), 1)
         notify.assert_called_once_with(intent.pk)
 
-    def test_optional_contact_fields_do_not_enter_payment_dto(self) -> None:
+    def test_extra_fields_do_not_enter_payment_dto(self) -> None:
         for optional in (
+            {"extra": {"amount": 1}, "payment_method": 99},
             {"person": "Example person"},
             {"contactPhoneNumber": "+70000000000"},
             {"person": None, "contactPhoneNumber": None},
@@ -144,6 +146,7 @@ class TestPlategaCallbackContactFields(APITestCase):
                 self.assertEqual(set(incoming.validated_data), {
                     "transaction_id", "amount", "currency", "status", "payment_method",
                 })
+                self.assertEqual(incoming.validated_data["payment_method"], 2)
 
 
 @override_settings(
@@ -418,9 +421,9 @@ class TestPlategaCallbackView(APITestCase):
         get_validator.assert_not_called()
         self.assert_no_domain_processing()
 
-    def test_authenticated_extra_or_malformed_payload_is_empty_safe_200(self) -> None:
+    def test_authenticated_malformed_payload_is_empty_safe_200(self) -> None:
         cases = (
-            self.payload(extra="not-accepted"),
+            self.payload(amount="99.00", extra=99),
             {key: value for key, value in self.payload().items() if key != "id"},
             self.payload(id="not-a-uuid"),
             self.payload(amount="not-decimal"),

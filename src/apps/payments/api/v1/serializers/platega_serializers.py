@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from decimal import Decimal, DecimalException
 
 from rest_framework import serializers
@@ -46,20 +45,10 @@ class _FiniteJSONDecimalField(serializers.Field):
 
 
 class PlategaCallbackSerializer(serializers.Serializer):
-    """Normalize the exact authenticated Platega callback payload."""
+    """Extract only the required fields from an authenticated Platega callback."""
 
     id = serializers.UUIDField(source="transaction_id")
     amount = _FiniteJSONDecimalField()
     currency = serializers.CharField()
     status = serializers.CharField()
     paymentMethod = serializers.IntegerField(source="payment_method")
-
-    def to_internal_value(self, data: object) -> dict[str, object]:
-        required_keys = {"id", "amount", "currency", "status", "paymentMethod"}
-        optional_keys = {"payload", "person", "contactPhoneNumber"}
-        if (
-            not isinstance(data, Mapping)
-            or not required_keys <= set(data) <= required_keys | optional_keys
-        ):
-            raise serializers.ValidationError("Expected exact callback fields.")
-        return super().to_internal_value(data)
